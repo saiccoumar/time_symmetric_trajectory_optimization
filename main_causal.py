@@ -101,6 +101,7 @@ def main():
     
     # Loss and optimizer
     criterion = causal_models.CausalMetricLoss(
+        embedder=embedder,
         time_weight=args.time_weight,
         smoothness_weight=args.smoothness_weight,
         velocity_weight=args.velocity_weight,
@@ -115,6 +116,12 @@ def main():
     
     writer = SummaryWriter(f'runs/{run_name}')
     
+    # Inference-only mode should not run training first.
+    if args.infer:
+        print("Running inference mode...")
+        while True:
+            visualize_embedding(embedder, trajectory_predictor, workspace, device, start_step)
+
     step = start_step
     for epoch in range(args.epochs):
         for batch in dataloader:
@@ -128,6 +135,9 @@ def main():
             
             batch_size = start_positions.shape[0]
             seq_len = trajectory_positions.shape[1]
+            assert start_positions.shape[1] == 2 and goal_positions.shape[1] == 2
+            assert start_times.shape[1] == 1 and goal_times.shape[1] == 1
+            assert trajectory_positions.shape[2] == 2
             
             # Encode start and goal
             start_emb, goal_emb = embedder.encode_start_goal(
@@ -146,6 +156,7 @@ def main():
                 start_emb, goal_emb,
                 start_times, goal_times,
                 predicted_trajectory,
+                trajectory_positions,
             )
             
             loss = losses['total']
@@ -208,12 +219,6 @@ def main():
     torch.save(save_dict, save_path)
     print(f"Final model saved to {save_path}")
     
-    if args.infer:
-        print("Running inference mode...")
-        while True:
-            visualize_embedding(embedder, trajectory_predictor, workspace, device, step)
-
-
 def visualize_embedding(embedder, trajectory_predictor, workspace, device, step):
     """Visualize embedding space and predicted trajectories."""
     import matplotlib.pyplot as plt
