@@ -1,0 +1,25 @@
+(metric) sadmin@hoplite01:~/Work/metric$ python test.py --load good_runs/large_maze_800_steps_good.pth --num_goals 5 --field_res 64 --cem_population 96 --cem_iters 4 --cem_exec_steps 80 --device cpu
+/home/sadmin/Work/metric/test.py:104: FutureWarning: You are using `torch.load` with `weights_only=False` (the current default value), which uses the default pickle module implicitly. It is possible to construct malicious pickle data which will execute arbitrary code during unpickling (See https://github.com/pytorch/pytorch/blob/main/SECURITY.md#untrusted-models for more details). In a future release, the default value for `weights_only` will be flipped to `True`. This limits the functions that could be executed during unpickling. Arbitrary objects will no longer be allowed to be loaded via this mode unless they are explicitly allowlisted by the user via `torch.serialization.add_safe_globals`. We recommend you start setting `weights_only=True` for any use case where you don't have full control of the loaded file. Please open an issue on GitHub for any issues related to this experimental feature.
+  ckpt = torch.load(args.load, map_location=device)
+=== Speed Field Usability Evaluation ===
+checkpoint: good_runs/large_maze_800_steps_good.pth
+map: maps/big_maze.png
+device: cpu
+start (row,col): (158, 299)
+goals: 5
+goal 001/5 | L2 start->goal 274.70c | GD: FAIL (1 steps, closest 275.97c, final 277.67c) | CEM: FAIL (80 steps, closest 238.67c, final 258.41c)
+goal 002/5 | L2 start->goal 265.69c | GD: FAIL (1 steps, closest 268.62c, final 270.94c) | CEM: FAIL (80 steps, closest 232.07c, final 237.66c)
+goal 003/5 | L2 start->goal 108.52c | GD: FAIL (1 steps, closest 111.42c, final 111.42c) | CEM: FAIL (80 steps, closest 33.65c, final 62.75c)
+goal 004/5 | L2 start->goal 77.67c | GD: FAIL (1 steps, closest 76.31c, final 80.92c) | CEM: FAIL (80 steps, closest 16.97c, final 19.64c)
+goal 005/5 | L2 start->goal 247.11c | GD: FAIL (1 steps, closest 242.76c, final 242.76c) | CEM: FAIL (80 steps, closest 247.11c, final 279.63c)
+
+=== Summary ===
+Gradient descent success: 0/5 (0.0%)
+CEM success:            0/5 (0.0%)
+Straight-line start->goal (cells): mean 194.74, median 247.11, min 77.67, max 274.70
+GD mean steps:  1.0
+CEM mean steps: 80.0
+GD closest distance (cells): mean 195.01, median 242.76, best 76.31
+GD final distance (cells):   mean 196.74, median 242.76, best 80.92
+CEM closest distance (cells): mean 153.69, median 232.07, best 16.97
+CEM final distance (cells):   mean 171.62, median 237.66, best 19.64

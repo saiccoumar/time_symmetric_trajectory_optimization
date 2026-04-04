@@ -1,0 +1,21 @@
+name: metric
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.11
+  - pip
+  - pytorch>=2.0.0
+  - torchvision
+  - cudatoolkit=11.8
+  - numpy
+  - scipy
+  - scikit-fmm
+  - pillow
+  - matplotlib
+  - setuptools
+  - pip:
+    - tensorboard
+    - open3d
