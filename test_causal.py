@@ -265,6 +265,14 @@ def cem_best_action(
         terminal_d = pair_metric_distance(embedder, pos, goals, device)
 
         cost = terminal_d + 35.0 * total_collision + 0.2 * total_ctrl
+        if scorer is not None and use_scorer_cost:
+            traj_batch = torch.from_numpy(pos).float().to(device)
+            traj_batch = traj_batch.unsqueeze(1)
+            scorer_vals = scorer(traj_batch).squeeze().detach().cpu().numpy()
+            cost += 0.1 * scorer_vals
+        if use_latent_cost:
+            latent_costs = compute_latent_path_cost(pos, embedder, device)
+            cost += 0.05 * latent_costs
         elite_idx = np.argsort(cost)[:elite_n]
         elite = samples[elite_idx]
 

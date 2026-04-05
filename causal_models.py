@@ -337,7 +337,7 @@ class TrajectoryScorer(nn.Module):
         
         # Extract features
         start_emb = all_embeddings[:, 0, :]           # [batch, emb]
-        goal_emb = all_embeddings[:, -1, :]           # [batch, emb]
+        goal_embedding = all_embeddings[:, -1, :]           # [batch, emb]
         
         # Statistics over trajectory
         mean_emb = all_embeddings.mean(dim=1)         # [batch, emb]
@@ -348,7 +348,7 @@ class TrajectoryScorer(nn.Module):
         # Concatenate all features
         features = torch.cat([
             start_emb,
-            goal_emb,
+            goal_embedding,
             mean_emb,
             std_emb,
             min_emb,
@@ -393,6 +393,9 @@ class CausalMetricLoss(nn.Module):
         velocity_weight: float = 0.01,
         reverse_penalty_weight: float = 10.0,
         embedding_smoothness_weight: float = 0.01,
+        latent_path_weight: float = 0.1,
+        latent_goal_weight: float = 0.1,
+        scorer_weight: float = 0.0,
     ):
         super().__init__()
 
@@ -400,6 +403,9 @@ class CausalMetricLoss(nn.Module):
         self.time_weight = time_weight
         self.smoothness_weight = smoothness_weight
         self.velocity_weight = velocity_weight
+        self.latent_path_weight = latent_path_weight
+        self.latent_goal_weight = latent_goal_weight
+        self.scorer_weight = scorer_weight
         self.reverse_penalty_weight = reverse_penalty_weight
         self.embedding_smoothness_weight = embedding_smoothness_weight
     
@@ -472,12 +478,37 @@ class CausalMetricLoss(nn.Module):
         else:
             embedding_smoothness = torch.tensor(0.0, device=device)
         
+        
+        # Latent path energy loss: encourage smooth latent trajectories
+        latent_path_loss = torch.tensor(0.0, device=device)
+        if self.latent_path_weight > 0 and predicted_trajectory.size(1) > 1:
+            times = torch.linspace(0, 1, predicted_trajectory.size(1), device=device).unsqueeze(0).unsqueeze(-1)
+            times = times.expand(batch_size, -1, -1)
+            pred_emb = self.embedder(predicted_trajectory, times)
+            latent_segments = pred_emb[:, 1:] - pred_emb[:, :-1]
+            latent_path_loss = torch.norm(latent_segments, p=2, dim=-1).mean()
+        
+        # Latent goal alignment loss: pull final latent to goal latent
+        latent_goal_loss = torch.tensor(0.0, device=device)
+        if self.latent_goal_weight > 0:
+            final_pred_positions = predicted_trajectory[:, -1:, :]  # [batch, 1, 2]
+            final_pred_times = torch.ones(batch_size, 1, 1, device=device)  # [batch, 1, 1]
+            final_pred_emb_encoded = self.embedder(final_pred_positions, final_pred_times)
+            final_pred_emb_flat = final_pred_emb_encoded[:, 0, :]
+            latent_goal_loss = torch.norm(final_pred_emb_flat - goal_embedding, dim=-1).mean()
+        # Scorer weighted loss
+        scorer_loss = torch.tensor(0.0, device=device)
+        if self.scorer_weight > 0 and hasattr(self, 'trajectory_scorer') and self.trajectory_scorer is not None:
+            scorer_loss = self.trajectory_scorer(predicted_trajectory).mean()
         # Total loss
         total_loss = (
             self.time_weight * time_loss +
             self.smoothness_weight * smoothness_loss +
             self.velocity_weight * velocity_loss +
             self.reverse_penalty_weight * reverse_penalty +
+            self.latent_path_weight * latent_path_loss +
+            self.latent_goal_weight * latent_goal_loss +
+            self.scorer_weight * scorer_loss +
             self.embedding_smoothness_weight * embedding_smoothness
         )
         
@@ -487,6 +518,9 @@ class CausalMetricLoss(nn.Module):
             'velocity_loss': velocity_loss,
             'reverse_penalty': reverse_penalty,
             'embedding_smoothness': embedding_smoothness,
+            'latent_path_loss': latent_path_loss,
+            'latent_goal_loss': latent_goal_loss,
+            'scorer_loss': scorer_loss,
             'total': total_loss,
         }
 
@@ -556,7 +590,7 @@ class DifferentiableMetricField(nn.Module):
         t0 = torch.zeros(n, 1, device=start_point.device)
         t1 = torch.ones(n, 1, device=start_point.device)
 
-        start_emb, goal_emb = self.embedder.encode_start_goal(
+        start_emb, goal_embedding = self.embedder.encode_start_goal(
             grid_starts,
             t0,
             fixed_goal,
@@ -564,7 +598,7 @@ class DifferentiableMetricField(nn.Module):
         )
 
         # Distance-to-goal field over grid starts.
-        distances = torch.norm(start_emb - goal_emb, dim=-1)
+        distances = torch.norm(start_emb - goal_embedding, dim=-1)
         field = distances.reshape(self.resolution, self.resolution)
         
         return field
